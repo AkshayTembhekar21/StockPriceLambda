@@ -1,0 +1,66 @@
+name: Deploy StockPrice Lambda
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.9'
+        
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        
+    - name: Create deployment package
+      run: |
+        # Create a temporary directory for the deployment package
+        mkdir -p deployment
+        
+        # Copy the Lambda function code
+        cp lambda_function.py deployment/
+        
+        # Install dependencies to the deployment directory
+        pip install -r requirements.txt -t deployment/
+        
+        # Create the deployment zip file
+        cd deployment
+        zip -r ../deployment-package.zip .
+        cd ..
+        
+    - name: Configure AWS credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        aws-region: us-west-1
+        
+    - name: Deploy to Lambda
+      run: |
+        aws lambda update-function-code \
+          --function-name StockPrice \
+          --zip-file fileb://deployment-package.zip \
+          --region us-west-1
+          
+    - name: Verify deployment
+      run: |
+        aws lambda get-function \
+          --function-name StockPrice \
+          --region us-west-1 \
+          --query 'Configuration.LastModified'
+          
+    - name: Clean up
+      run: |
+        rm -rf deployment/
+        rm -f deployment-package.zip
